@@ -58,6 +58,13 @@ export class ReplayGuard {
     this.seen.set(signature, { usedAt: Math.floor(Date.now() / 1000) });
   }
 
+  /** Atomic within this process only; not a distributed replay ledger. */
+  claim(signature: string): boolean {
+    if (!this.check(signature)) return false;
+    this.mark(signature);
+    return true;
+  }
+
   /** Remove entries older than TTL */
   private cleanup(): void {
     const now = Math.floor(Date.now() / 1000);

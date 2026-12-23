@@ -19,6 +19,8 @@ export interface PaymentRequired {
   expiresAt: number;
   /** Endpoint the payment is for */
   resource: string;
+  /** Server-signed request challenge; testnet only. */
+  challenge?: string;
 }
 
 /**
@@ -35,6 +37,7 @@ export interface PaymentProof {
   recipient: string;
   /** Unix timestamp of payment */
   paidAt: number;
+  challenge?: string;
 }
 
 export interface X402MiddlewareOptions {

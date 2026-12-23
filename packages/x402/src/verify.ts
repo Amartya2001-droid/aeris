@@ -17,6 +17,7 @@ export async function verifyPaymentProof(
   expectedRecipient: PublicKey,
   network: "devnet" | "mainnet-beta" = "devnet"
 ): Promise<boolean> {
+  if (network !== "devnet" || !Number.isSafeInteger(expectedAmount) || expectedAmount <= 0) return false;
   const connection = new Connection(RPC[network], "confirmed");
 
   try {
@@ -25,12 +26,13 @@ export async function verifyPaymentProof(
       maxSupportedTransactionVersion: 0,
     });
 
-    if (!tx) return false;
-    if (tx.meta?.err) return false;
+    if (!tx || proof.amount !== expectedAmount || proof.recipient !== expectedRecipient.toBase58()) return false;
+    if (!tx.meta || tx.meta.err) return false;
 
     // Check expiry — reject proofs older than 5 minutes
     const txTime = tx.blockTime ?? 0;
-    if (Date.now() / 1000 - txTime > 300) return false;
+    const age = Date.now() / 1000 - txTime;
+    if (age < 0 || age > 300) return false;
 
     // Check recipient is in account keys
     const accountKeys =
@@ -49,11 +51,14 @@ export async function verifyPaymentProof(
     const postBalances = tx.meta?.postTokenBalances ?? [];
 
     for (const post of postBalances) {
-      if (post.owner !== recipientBase58) continue;
+      if (post.owner !== recipientBase58 ||
+          post.mint !== "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU" ||
+          post.uiTokenAmount.decimals !== 6) continue;
       const pre = preBalances.find((p) => p.accountIndex === post.accountIndex);
-      const preLamports = Number(pre?.uiTokenAmount.amount ?? 0);
-      const postLamports = Number(post.uiTokenAmount.amount);
-      if (postLamports - preLamports >= expectedAmount) return true;
+      if (pre && (pre.mint !== post.mint || pre.owner !== post.owner)) continue;
+      const preLamports = BigInt(pre?.uiTokenAmount.amount ?? 0);
+      const postLamports = BigInt(post.uiTokenAmount.amount);
+      if (postLamports - preLamports === BigInt(expectedAmount)) return true;
     }
 
     return false;

@@ -1,0 +1,21 @@
+name: Synthetic payment checks
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm --workspace @aeris/x402 run lint
+      - run: npm --workspace aeris-pay run lint
+      - run: npm --workspace @aeris/x402 test -- --pool=forks --poolOptions.forks.singleFork=true
+      - run: npm --workspace aeris-pay test -- --pool=forks --poolOptions.forks.singleFork=true
