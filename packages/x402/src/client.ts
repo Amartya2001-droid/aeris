@@ -37,6 +37,10 @@ export class X402Client {
       throw new Error("Unsupported x402 version");
     }
 
+    if (paymentRequired.network !== "devnet" || this.aerisClient.cluster !== "devnet") {
+      throw new Error("Automatic payments are limited to testnet");
+    }
+
     // Check expiry
     if (Date.now() / 1000 > paymentRequired.expiresAt) {
       throw new Error("Payment request has expired");

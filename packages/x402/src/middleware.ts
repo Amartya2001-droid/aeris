@@ -45,6 +45,12 @@ export function requirePayment(
     res: Response,
     next: NextFunction
   ): Promise<void> {
+    // No production payment acceptance until a signed request challenge and a
+    // durable atomic replay ledger exist. Custom verifiers are testnet-only.
+    if (network !== "devnet" || !verifier) {
+      res.status(503).json({ error: "Payment gate unavailable" });
+      return;
+    }
     const paymentHeader = req.headers["x-payment"] as string | undefined;
 
     // ── No payment → issue 402 ──────────────────────────────────────────────
@@ -77,18 +83,18 @@ export function requirePayment(
     }
 
     // ── Validate proof fields ───────────────────────────────────────────────
-    if (!proof.signature || typeof proof.signature !== "string") {
+    if (!proof || typeof proof.signature !== "string" || !proof.signature || proof.signature.length > 128) {
       res.status(400).json({ error: "Invalid X-PAYMENT: missing signature" });
       return;
     }
-    if (!proof.paidAt || typeof proof.paidAt !== "number") {
+    if (!Number.isSafeInteger(proof.paidAt) || proof.amount !== amount || proof.recipient !== recipient.toBase58()) {
       res.status(400).json({ error: "Invalid X-PAYMENT: missing paidAt" });
       return;
     }
 
     // ── Expiry check (client-side timestamp) ────────────────────────────────
     const ageSeconds = Math.floor(Date.now() / 1000) - proof.paidAt;
-    if (ageSeconds > ttlSeconds) {
+    if (ageSeconds < 0 || ageSeconds > ttlSeconds) {
       res.status(402).json({
         error: `Payment proof expired (${ageSeconds}s old, max ${ttlSeconds}s)`,
       });
@@ -119,7 +125,10 @@ export function requirePayment(
     }
 
     // ── Mark signature as used (prevent replay) ─────────────────────────────
-    replayGuard.mark(proof.signature);
+    if (!replayGuard.claim(proof.signature)) {
+      res.status(402).json({ error: "Payment proof already used" });
+      return;
+    }
 
     // ── Payment verified — attach proof and continue ─────────────────────────
     (req as any).aerisPayment = proof;

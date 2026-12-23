@@ -63,6 +63,7 @@ export class AerisClient {
 
   constructor(config: AerisClientConfig = {}) {
     this.cluster = config.cluster ?? "devnet";
+    if (this.cluster === "mainnet-beta") throw new Error("Mainnet payments are disabled; Aeris is a testnet prototype");
     const rpcUrl = config.rpcUrl ?? RPC_URLS[this.cluster];
     this.connection = new Connection(rpcUrl, "confirmed");
     this.policyEnforcer = config.policyEnforcer;
@@ -87,7 +88,7 @@ export class AerisClient {
     request: PaymentRequest
   ): Promise<PaymentReceipt> {
     if (signer.isExpired) throw new SessionExpiredError();
-    if (request.amount <= 0) throw new ZeroAmountError();
+    if (!Number.isSafeInteger(request.amount) || request.amount <= 0) throw new ZeroAmountError();
 
     if (this.policyEnforcer) {
       this.policyEnforcer.enforce(request);
